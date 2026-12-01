@@ -7,6 +7,7 @@ function Notes() {
   const [notes, setNotes] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [saving, setSaving] = useState(false)
   const [form, setForm] = useState(() => {
     const saved = localStorage.getItem('draft')
     return saved ? JSON.parse(saved) : { title: '', body: '' }
@@ -48,15 +49,32 @@ function Notes() {
     setForm({ ...form, [e.target.name]: e.target.value })
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault()
     const title = form.title.trim()
     const body = form.body.trim()
-    if (!title || !body) return
+    if (!title || !body || loading || saving) return
 
-    setNotes([...notes, { id: Date.now(), title, body }])
-    setForm({ title: '', body: '' })
-    titleRef.current.focus()
+    setSaving(true)
+    setError('')
+    try {
+      const res = await fetch(API_URL + '/notes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, body }),
+      })
+      if (!res.ok) {
+        throw new Error('The server answered ' + res.status)
+      }
+      const newNote = await res.json()
+      setNotes((current) => [...current, newNote])
+      setForm((current) => current === form ? { title: '', body: '' } : current)
+      titleRef.current.focus()
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSaving(false)
+    }
   }
 
   const handleDelete = useCallback((id) => {
@@ -105,6 +123,7 @@ function Notes() {
           />
           <button
             type="submit"
+            disabled={loading || saving}
             className="h-[50px] cursor-pointer bg-[#b83f45] text-[17px] font-normal text-white hover:bg-[#a33439]"
           >
             Add note
